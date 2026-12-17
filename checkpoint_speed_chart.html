@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BG Toll · Checkpoint speeds</title>
+<style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172822; background: #eef4f1; }
+  body { margin: 0 auto; max-width: 1000px; padding: 24px; }
+  h1, h2 { margin: 0 0 .5rem; }
+  p { line-height: 1.5; }
+  section { background: white; border: 1px solid #d6e5df; border-radius: 12px; padding: 20px; margin: 18px 0; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; }
+  label { display: grid; gap: 4px; font-weight: 600; }
+  select, button { font: inherit; color: inherit; }
+  select { min-height: 36px; max-width: 100%; }
+  button { background: transparent; border: 0; text-align: left; text-decoration: underline; cursor: pointer; }
+  ol { padding-left: 1.6rem; }
+  li { margin: .4rem 0; }
+  .rank-row { display: grid; grid-template-columns: minmax(8rem, 2fr) minmax(5rem, 3fr) 6.5rem; align-items: center; gap: 8px; }
+  .track { height: .75rem; background: #edf4f1; border-radius: 4px; overflow: hidden; }
+  .fill { height: 100%; background: #22765f; }
+  .histogram { display: flex; align-items: end; gap: 1px; height: 180px; border-bottom: 1px solid #536963; }
+  .histogram > div { flex: 1; background: #247761; }
+  .histogram > .fast { background: #bf592e; }
+  .axis { display: flex; justify-content: space-between; font-size: .8rem; }
+  .muted { color: #475b54; }
+  .value { font-variant-numeric: tabular-nums; }
+  @media (max-width: 540px) {
+    body, section { padding: 12px; }
+    .rank-row { grid-template-columns: minmax(6rem, 2fr) minmax(2rem, 1fr) 5rem; }
+  }
+</style>
+<h1 data-bg="Скорости при контролните точки на БГ ТОЛ">Speeds at BG Toll checkpoints</h1>
+<p id="coverage"></p>
+<section>
+  <h2 data-bg="Къде са отчетени най-високите скорости">Where recorded speeds are highest</h2>
+  <div class="controls">
+    <label><span data-bg="Категория на МПС">Vehicle class</span> <select id="category"></select></label>
+    <label><span data-bg="Подреди по">Rank by</span>
+      <select id="metric">
+        <option value="p85" data-bg="85-и персентил">85th-percentile speed</option>
+        <option value="p50" data-bg="Медианна скорост">Median speed</option>
+        <option value="p95" data-bg="95-и персентил">95th-percentile speed</option>
+        <option value="share120" data-bg="Дял при 120 км/ч или повече">Share at 120 km/h or more</option>
+        <option value="share140" data-bg="Дял при 140 км/ч или повече">Share at 140 km/h or more</option>
+      </select>
+    </label>
+  </div>
+  <p class="muted" id="ranking-note"></p>
+  <ol id="ranking"></ol>
+</section>
+<section>
+  <h2 data-bg="Разпределение на скоростите по контролна точка">Speed distribution by checkpoint</h2>
+  <label><span data-bg="Контролна точка и посока">Checkpoint and direction</span> <select id="station"></select></label>
+  <p id="stats" class="value" aria-live="polite"></p>
+  <div id="histogram" class="histogram" role="img"></div>
+  <div class="axis" aria-hidden="true"><span>0</span><span>50</span><span>100</span><span>150</span><span>200</span><span data-bg="250 км/ч">250 km/h</span></div>
+  <p class="muted" data-bg="Всяка колона обхваща 5 км/ч. Оранжевото отбелязва скорости от 120 км/ч нагоре за сравнение.">Each bar covers 5 km/h. Orange marks speeds from 120 km/h, a comparison threshold.</p>
+</section>
+<p class="muted"><span data-bg="Източник:">Source:</span> <a href="https://bgtoll.bg/otvoreni-danni" target="_blank" rel="noopener" data-bg="Исторически данни за преминаванията на БГ ТОЛ">BG Toll historical vehicle passages</a> (CC BY 4.0).
+  <a href="https://bgtoll.bg/content/files/2026/03/31/189e0b31eea545f67b93f19facc5936d.png" target="_blank" rel="noopener" data-bg="Описанието на данните">The data dictionary</a>
+  <span data-bg="определя vehicleSpeed като несертифицирано измерване на моментната скорост в м/сек. Тук тя е преизчислена в км/ч.">defines vehicleSpeed as an uncertified instant reading in m/s; converted here to km/h.</span>
+  <span data-bg="Персентилите са приблизителни. Графиките изключват липсващи и неположителни стойности, както и скорости от 250 км/ч нагоре. Архивът не съдържа ограниченията на скоростта, затова графиките не показват нарушения.">Percentiles are approximate midpoints of the 5 km/h bins. Charts exclude missing, nonpositive and 250+ km/h readings. The archive does not include posted speed limits. These are recorded speeds, not speeding violations.</span>
+  <a href="checkpoints.csv" download data-bg="Изтеглете обобщението по точки (CSV)">Download the per-checkpoint summary CSV</a>.
+</p>
+<script>
+  const report = /* REPORT DATA */;
+  const isBg = new URLSearchParams(location.search).get("lang") === "bg";
+  const locale = isBg ? "bg" : "en";
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
+  const unit = isBg ? "км/ч" : "km/h";
+  if (isBg) {
+    document.documentElement.lang = "bg";
+    document.title = "Скорости при контролните точки на БГ ТОЛ";
+    for (const element of document.querySelectorAll("[data-bg]")) element.textContent = element.dataset.bg;
+  }
+  const $ = (id) => document.getElementById(id);
+  const category = $("category");
+  const station = $("station");
+  const label = ({ code, name }) => name === code ? code : `${name} (${code})`;
+  const stations = new Map(report.stations.map(item => [item.code, item]));
+  const classOrder = ["all", "1", "0", "2", "3", "4", "5", "6", "7", "8", "9", "?"];
+  const share = (row, threshold) => row.n ? row.bins.slice(threshold / report.binWidth).reduce((a, b) => a + b, 0) / row.n : 0;
+  const bgClasses = { all: "Всички категории", 1: "Леки автомобили", 0: "Мотоциклети",
+    2: "Леки автомобили с ремарке", 3: "Камиони 3,5–12 т", 4: "Камиони, 2 оси",
+    5: "Камиони, 3 оси", 6: "Камиони, 4 оси", 7: "Камиони, 5+ оси",
+    8: "Автобуси до 12 т", 9: "Тежки автобуси", "?": "Неизвестна категория" };
+  const classes = isBg ? bgClasses : report.classes;
+  const full = report.days === report.totalDays;
+  const dates = `${report.start} – ${report.end} UTC`;
+  const days = number.format(report.days);
+  const totalDays = number.format(report.totalDays);
+  const rows = number.format(report.rows);
+  category.replaceChildren(...classOrder.map(code => new Option(classes[code], code)));
+  $("coverage").textContent = isBg
+    ? `${full ? "Пълен архив" : "Предварителни резултати"}: ${days} от ${totalDays} дни, ${dates}. Обработени преминавания: ${rows}.`
+    : `${full ? "Full archive" : "Preliminary results"}: ${days} of ${totalDays} archive days, ${dates}. ${rows} passage records scanned.`;
+  if (report.unknownCheckpoint) {
+    const unknown = number.format(report.unknownCheckpoint);
+    $("coverage").textContent += isBg ? ` Записи без код на точка: ${unknown}.` : ` ${unknown} records had no checkpoint code.`;
+  }
+  const minimum = number.format(report.minRankingSample);
+  $("ranking-note").textContent = isBg
+    ? `Първите 20 посоки с поне ${minimum} използваеми измервания за избраната категория. 85-и персентил от 120 км/ч означава, че около 15% са се движили по-бързо.`
+    : `Top 20 directions with at least ${minimum} usable readings in the selected vehicle class. An 85th percentile of 120 km/h means roughly 15% were faster.`;
+
+  function renderDistribution() {
+    const item = stations.get(station.value);
+    const row = item?.classes[category.value];
+    if (!row?.n) {
+      const empty = isBg ? "Няма използваеми измервания." : "No usable speed readings.";
+      $("histogram").replaceChildren();
+      $("histogram").setAttribute("aria-label", empty);
+      $("stats").textContent = empty;
+      return;
+    }
+    const peak = Math.max(...row.bins);
+    const bars = row.bins.map((count, index) => {
+      const start = index * report.binWidth;
+      const bar = document.createElement("div");
+      bar.style.height = `${count / peak * 100}%`;
+      bar.title = `${start}–<${start + report.binWidth} ${unit}: ${number.format(count)} (${percent.format(count / row.n)})`;
+      if (start >= 120) bar.className = "fast";
+      return bar;
+    });
+    $("histogram").replaceChildren(...bars);
+    $("histogram").setAttribute("aria-label", `${isBg ? "Разпределение по скорости" : "Speed distribution"}: ${label(item)}`);
+    const speed = `${isBg ? "Медиана" : "Median"} ${number.format(row.p50)} · P85 ${number.format(row.p85)} · P95 ${number.format(row.p95)} ${unit}`;
+    const fast = `120+ ${unit}: ${percent.format(share(row, 120))} · 140+ ${unit}: ${percent.format(share(row, 140))}`;
+    $("stats").textContent = isBg
+      ? `${number.format(row.n)} измервания · ${speed} · ${fast}. Изключени: ${number.format(row.missing)} липсващи или неположителни; ${number.format(row.high)} при 250+ км/ч.`
+      : `${number.format(row.n)} usable readings · ${speed} · ${fast}. Excluded: ${number.format(row.missing)} missing or nonpositive; ${number.format(row.high)} at 250+ km/h.`;
+  }
+
+  function renderRanking() {
+    const metric = $("metric").value;
+    const isShare = metric.startsWith("share");
+    const value = (row) => isShare ? share(row, Number(metric.slice(5))) : row[metric];
+    const comparable = report.stations
+      .filter(item => item.classes[category.value]?.n >= report.minRankingSample)
+      .sort((a, b) => value(b.classes[category.value]) - value(a.classes[category.value]));
+    const maximum = isShare ? 1 : (comparable.length ? Math.ceil(value(comparable[0].classes[category.value]) / 20) * 20 : 1);
+    $("ranking").replaceChildren(...comparable.slice(0, 20).map(item => {
+      const row = item.classes[category.value];
+      const result = value(row);
+      const listItem = document.createElement("li");
+      const line = document.createElement("div");
+      line.className = "rank-row";
+      const button = document.createElement("button");
+      button.textContent = label(item);
+      button.title = `${number.format(row.n)} ${isBg ? "измервания" : "recorded speeds"}`;
+      button.onclick = () => {
+        station.value = item.code;
+        renderDistribution();
+        station.focus();
+      };
+      const track = document.createElement("div");
+      track.className = "track";
+      track.setAttribute("aria-hidden", "true");
+      const bar = document.createElement("div");
+      bar.className = "fill";
+      bar.style.width = `${100 * result / maximum}%`;
+      track.append(bar);
+      const score = document.createElement("span");
+      score.className = "value";
+      score.textContent = isShare ? percent.format(result) : `${number.format(result)} ${unit}`;
+      line.append(button, track, score);
+      listItem.append(line);
+      return listItem;
+    }));
+    if (!comparable.length) {
+      const empty = document.createElement("li");
+      empty.textContent = isBg ? "Няма точки с достатъчно измервания." : "No checkpoints meet the ranking sample size.";
+      $("ranking").append(empty);
+    }
+    return comparable[0];
+  }
+
+  function refreshClass() {
+    const previous = station.value;
+    const fastest = renderRanking();
+    const available = report.stations.filter(item => item.classes[category.value]?.n)
+      .sort((a, b) => label(a).localeCompare(label(b), "bg"));
+    station.replaceChildren(...available.map(item => new Option(label(item), item.code)));
+    if (available.some(item => item.code === previous)) station.value = previous;
+    else if (fastest) station.value = fastest.code;
+    renderDistribution();
+  }
+  category.value = "1";
+  category.addEventListener("change", refreshClass);
+  $("metric").addEventListener("change", renderRanking);
+  station.addEventListener("change", renderDistribution);
+  refreshClass();
+</script>

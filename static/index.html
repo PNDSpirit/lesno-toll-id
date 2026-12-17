@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="bg">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7f5">
+    <title>Passage — Архив на БГ ТОЛ</title>
+    <link rel="stylesheet" href="/vendor/leaflet.css">
+    <link rel="stylesheet" href="/style.css?v=fun-facts">
+    <script defer src="/vendor/leaflet.js"></script>
+    <script defer src="/locale.js?v=fun-facts"></script>
+    <script defer src="/app.js?v=fun-facts"></script>
+  </head>
+  <body>
+    <svg class="map-gradient-definitions" width="0" height="0" aria-hidden="true">
+      <defs>
+        <radialGradient id="trip-point-gradient">
+          <stop offset="0%" stop-color="#23755f" stop-opacity=".70"/>
+          <stop offset="5%" stop-color="#23755f" stop-opacity=".53"/>
+          <stop offset="12%" stop-color="#23755f" stop-opacity=".36"/>
+          <stop offset="25%" stop-color="#23755f" stop-opacity=".17"/>
+          <stop offset="45%" stop-color="#23755f" stop-opacity=".055"/>
+          <stop offset="70%" stop-color="#23755f" stop-opacity=".014"/>
+          <stop offset="100%" stop-color="#23755f" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+    </svg>
+    <dialog id="welcome" class="guide" aria-labelledby="welcome-heading">
+      <header class="guide-header">
+        <h2 id="welcome-heading" tabindex="-1" autofocus data-i18n="welcomeTitle">Как да намерите автомобила си</h2>
+        <div class="language-switch" role="group" aria-label="Език" data-i18n-label="language">
+          <button type="button" lang="bg" aria-label="Български" aria-pressed="true" data-language="bg">BG</button>
+          <button type="button" lang="en" aria-label="English" aria-pressed="false" data-language="en">EN</button>
+        </div>
+      </header>
+      <p class="guide-range" id="guide-range"></p>
+      <ol class="guide-steps">
+        <li><strong data-i18n="guidePhotosTitle">Проверете снимките си.</strong> <span data-i18n="guidePhotos"></span></li>
+        <li><strong data-i18n="guidePointsTitle">Добавете места от поне 4 различни дати.</strong> <span data-i18n="guidePoints"></span></li>
+        <li><strong data-i18n="guideSearchTitle">Потърсете автомобила си.</strong> <span data-i18n="guideSearch"></span></li>
+      </ol>
+      <form method="dialog" class="guide-actions">
+        <button class="button button-primary" type="submit" data-i18n="gotIt">Разбрах</button>
+      </form>
+    </dialog>
+    <dialog id="fun-facts" class="guide fun-facts" aria-labelledby="fun-facts-heading">
+      <header class="guide-header">
+        <h2 id="fun-facts-heading" tabindex="-1" autofocus data-i18n="funFacts">Любопитно</h2>
+        <form method="dialog">
+          <button type="submit" class="text-button" data-i18n="close">Затвори</button>
+        </form>
+      </header>
+      <iframe id="speed-report" title="Скорости при контролните точки"></iframe>
+    </dialog>
+    <main class="app-shell">
+      <aside class="sidebar">
+        <header class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M5 24.5 12.2 7h7.6L27 24.5M9 17h14" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="16" cy="17" r="3.1" fill="currentColor" stroke="#f5f7f5" stroke-width="1.5"/>
+            </svg>
+          </div>
+          <div>
+            <p class="eyebrow" data-i18n="brandCaption">АРХИВ НА БГ ТОЛ</p>
+            <h1>Passage</h1>
+          </div>
+          <div class="brand-actions">
+            <button id="open-guide" type="button" class="text-button" aria-haspopup="dialog" data-i18n="openGuide">Помощ</button>
+            <div class="language-switch" role="group" aria-label="Език" data-i18n-label="language">
+              <button type="button" lang="bg" aria-label="Български" aria-pressed="true" data-language="bg">BG</button>
+              <button type="button" lang="en" aria-label="English" aria-pressed="false" data-language="en">EN</button>
+            </div>
+          </div>
+        </header>
+        <button id="open-fun-facts" type="button" class="text-button fun-facts-button" aria-haspopup="dialog" data-i18n="funFacts">Любопитно</button>
+
+        <section class="entry-editor" aria-labelledby="editor-heading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow" data-i18n="visited">МЯСТО, КОЕТО СТЕ ПОСЕТИЛИ</p>
+              <h2 id="editor-heading" tabindex="-1" data-i18n="addTripPoint">Добавете точка от пътуването</h2>
+            </div>
+            <span class="step-mark" aria-hidden="true">01</span>
+          </div>
+
+          <form id="entry-form" novalidate>
+            <div class="coordinates">
+              <label>
+                <span data-i18n="latitude">Географска ширина</span>
+                <input id="latitude" name="latitude" type="number" min="-90" max="90" step="any" inputmode="decimal" placeholder="42.7197" required>
+              </label>
+              <label>
+                <span data-i18n="longitude">Географска дължина</span>
+                <input id="longitude" name="longitude" type="number" min="-180" max="180" step="any" inputmode="decimal" placeholder="23.4005" required>
+              </label>
+            </div>
+            <p class="field-hint" data-i18n="coordinateHint">Десетични градуси (WGS84) · поставете „ширина, дължина“ или щракнете върху картата.</p>
+
+            <label class="date-field">
+              <span><span data-i18n="archiveDate">Дата в архива</span> <span id="date-zone" class="field-hint-inline">· UTC</span></span>
+              <input id="date" name="date" type="date" min="2020-01-29" max="2026-09-30" required>
+            </label>
+            <div class="time-field">
+              <div class="time-field-heading">
+                <label><input id="use-time" type="checkbox"> <span data-i18n="atWhatTime">В колко часа?</span> <span class="field-hint-inline" data-i18n="optionalLocalTime">· по желание, българско време</span></label>
+                <output id="time-display" for="trip-time" hidden>12:00</output>
+              </div>
+              <input id="trip-time" type="range" min="0" max="1439" step="1" value="720" aria-label="Час по българско време" data-i18n-label="timeSlider" disabled>
+              <div class="time-range-labels" aria-hidden="true"><span>00:00</span><span>23:59</span></div>
+            </div>
+
+            <div id="snap-notice" class="snap-notice" hidden></div>
+            <p id="form-error" class="form-error" role="alert" hidden></p>
+
+            <button id="add-entry" class="button button-secondary add-button" type="submit">
+              <span class="button-plus" aria-hidden="true">+</span>
+              <span id="add-label">Добави място</span>
+            </button>
+          </form>
+        </section>
+
+        <section class="trip-section" aria-labelledby="trip-heading">
+          <div class="trip-heading">
+            <div>
+              <p class="eyebrow" data-i18n="yourSearch">ВАШЕТО ТЪРСЕНЕ</p>
+              <h2 id="trip-heading"><span data-i18n="tripPoints">Точки от пътуванията</span> <span id="entry-count" class="count-pill">0</span></h2>
+            </div>
+            <button id="clear-entries" class="text-button" type="button" disabled data-i18n="clear">Изчисти</button>
+          </div>
+
+          <ol id="entry-list" class="entry-list" aria-live="polite"></ol>
+          <p id="empty-list" class="empty-list" data-i18n="startOnMap">Щракнете върху картата или въведете координати.</p>
+        </section>
+
+        <section class="results-section" aria-labelledby="results-heading">
+          <div class="results-heading">
+            <div>
+              <p class="eyebrow" data-i18n="matchSummary">РЕЗУЛТАТИ ОТ ТЪРСЕНЕТО</p>
+              <h2 id="results-heading" data-i18n="candidates">Възможни съвпадения</h2>
+            </div>
+            <span class="result-lock" aria-label="Псевдонимизирани идентификатори на автомобили" data-i18n-label="vehicleKeys">
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="3" y="7" width="10" height="7" rx="1.5"></rect>
+                <path d="M5 7V5a3 3 0 0 1 6 0v2"></path>
+              </svg>
+              <span data-i18n="localResults">Резултати</span>
+            </span>
+          </div>
+
+          <div id="result-content" class="result-content">
+            <div class="result-placeholder">
+              <span class="placeholder-icon" aria-hidden="true">↗</span>
+              <p>Добавете точки от поне четири различни дати.</p>
+            </div>
+          </div>
+          <label class="vehicle-type-field">
+            <span data-i18n="vehicleType">Категория на МПС</span>
+            <select id="vehicle-class" name="vehicle-class">
+              <option value="" data-i18n="allTypes">Всички категории</option>
+              <option value="0" data-i18n="class0">0 — Мотоциклет</option>
+              <option value="1" selected data-i18n="class1">1 — Лек автомобил</option>
+              <option value="2" data-i18n="class2">2 — Лек автомобил с ремарке</option>
+              <option value="3" data-i18n="class3">3 — Товарен автомобил до 12 т</option>
+              <option value="4" data-i18n="class4">4 — Товарен автомобил, 2 оси</option>
+              <option value="5" data-i18n="class5">5 — Товарен автомобил, 3 оси</option>
+              <option value="6" data-i18n="class6">6 — Товарен автомобил, 4 оси</option>
+              <option value="7" data-i18n="class7">7 — Товарен автомобил, 5 или повече оси</option>
+              <option value="8" data-i18n="class8">8 — Автобус до 12 т</option>
+              <option value="9" data-i18n="class9">9 — Тежък автобус</option>
+            </select>
+          </label>
+          <button id="search-button" class="button button-primary search-button" type="button" disabled>
+            <span id="search-label" data-i18n="findVehicles">Потърси автомобили</span>
+            <span class="button-arrow" aria-hidden="true">→</span>
+          </button>
+        </section>
+      </aside>
+
+      <section class="map-panel" aria-label="Карта на България" data-i18n-label="mapLabel">
+        <div id="map" class="map" role="application" aria-label="Щракнете, за да въведете координати" data-i18n-label="mapClick"></div>
+        <div class="map-topbar">
+          <div class="map-context">
+            <span class="map-context-dot"></span>
+            <span data-i18n="bulgaria">Република България</span>
+          </div>
+          <div class="map-hint"><span class="map-hint-plus">+</span> <span data-i18n="placePoint">Щракнете върху картата, за да добавите точка</span></div>
+        </div>
+        <div class="map-legend">
+          <div class="legend-item"><span class="legend-pin">1</span> <span data-i18n="tripPoint">Точка от пътуването</span></div>
+          <div class="legend-item"><span class="legend-city"></span> <span data-i18n="city">Населено място</span></div>
+          <div class="legend-item"><span class="legend-road"></span> <span data-i18n="mainRoad">Основен път</span></div>
+          <div class="legend-item"><span class="legend-checkpoint"></span> <span data-i18n="checkpoint">Контролна точка на БГ ТОЛ</span></div>
+        </div>
+        <div id="map-loading" class="map-loading">
+          <span class="loading-spinner" aria-hidden="true"></span>
+          <span id="map-loading-text" data-i18n="mapLoading">Зареждане на пътища, градове и контролни точки…</span>
+        </div>
+      </section>
+    </main>
+    <aside id="route-preview" class="route-preview" popover aria-labelledby="route-preview-title">
+      <h3 id="route-preview-title" data-i18n="allTimeTrips">Всички пътувания на този автомобил</h3>
+      <p id="route-preview-status" role="status"></p>
+      <img id="route-preview-image" alt="Карта с архивните пътувания на този автомобил" data-i18n-alt="previewAlt" hidden>
+      <p class="route-preview-source" data-i18n="previewSource">Източник: traffic.shtrack.net</p>
+    </aside>
+    <div id="live-status" class="visually-hidden" role="status" aria-live="polite"></div>
+  </body>
+</html>

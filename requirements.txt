@@ -1,0 +1,2 @@
+# Required to convert the archive and run the website.
+duckdb>=1.4,<2

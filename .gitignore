@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+.venv*/
+*.zip
+*.parquet
+/Historical passages data/
+/Historical passages data Parquet/
+/checkpoint-speed-report/daily/
+/passage-pi.tar.gz
+.env
+.cloudflared/
